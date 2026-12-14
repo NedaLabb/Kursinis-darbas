@@ -99,13 +99,7 @@ public class OccupancyAnalytics
 
         while (countFrom < endTime)
         {
-            var hourStart = new DateTimeOffset(
-                countFrom.Year,
-                countFrom.Month,
-                countFrom.Day,
-                countFrom.Hour,
-                0, 0,
-                TimeSpan.Zero);
+            var hourStart = new DateTimeOffset(countFrom.Year, countFrom.Month, countFrom.Day, countFrom.Hour, 0, 0, TimeSpan.Zero);
 
             var countUntil = hourStart.AddHours(1);
 
@@ -172,5 +166,27 @@ public class OccupancyAnalytics
         result.MinutesWithData = totalMinutes;
     }
     return results;
+    }
+
+    public const double MinMinutesForReliableHour = 60;
+
+    public WeeklyOccupancy? FindQuietestHour(List<WeeklyOccupancy> hours)
+    {
+        WeeklyOccupancy? quietest = null;
+
+        foreach (var hour in hours)
+        {
+            if (hour.MinutesWithData < MinMinutesForReliableHour)
+            {
+                continue;
+            }
+
+            if (quietest == null || hour.AveragePeople < quietest.AveragePeople)
+            {
+                quietest = hour;
+            }
+        }
+
+        return quietest;
     }
 }

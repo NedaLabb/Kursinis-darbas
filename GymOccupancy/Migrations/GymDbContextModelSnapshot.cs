@@ -31,6 +31,9 @@ namespace GymOccupancy.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("CurrentPeopleCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -38,6 +41,32 @@ namespace GymOccupancy.Migrations
                     b.HasKey("ClubId");
 
                     b.ToTable("Clubs");
+                });
+
+            modelBuilder.Entity("GymOccupancy.Models.ClubVisitor", b =>
+                {
+                    b.Property<string>("ClubId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("VisitorId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("ClubId", "VisitorId");
+
+                    b.ToTable("ClubVisitors");
+                });
+
+            modelBuilder.Entity("GymOccupancy.Models.CompanySettings", b =>
+                {
+                    b.Property<string>("CompanyId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("CrowdedAt")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId");
+
+                    b.ToTable("CompanySettings");
                 });
 
             modelBuilder.Entity("GymOccupancy.Models.UserAccount", b =>

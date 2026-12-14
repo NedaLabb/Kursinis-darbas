@@ -6,7 +6,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
-
 var connectionString = builder.Configuration.GetConnectionString("GymDb");
 
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -15,7 +14,6 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<GymDbContext>(options => options.UseSqlServer(connectionString));
-
 builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<OccupancyReader>();
 builder.Services.AddScoped<EventProcessor>();
@@ -43,32 +41,8 @@ using (var scope = app.Services.CreateScope())
 
     await db.Database.MigrateAsync();
     await TestAccounts.CreateAsync(db);
+    await TestClubs.CreateAsync(db);
 
-    if (!await db.Clubs.AnyAsync())
-    {
-        db.Clubs.AddRange(
-            new Club
-            {
-                ClubId = "K001",
-                CompanyId = "I001",
-                Name = "Centro klubas"
-            },
-            new Club
-            {
-                ClubId = "K002",
-                CompanyId = "I001",
-                Name = "Parko klubas"
-            },
-            new Club
-            {
-                ClubId = "K003",
-                CompanyId = "I002",
-                Name = "Šiaurės klubas"
-            }
-        );
-
-        await db.SaveChangesAsync();
-    }
 }
 
 app.MapGet("/api/health", () => Results.Ok("API veikia."));
@@ -141,7 +115,7 @@ app.MapGet("/api/visitor/clubs", async (HttpContext context, GymDbContext db) =>
 })
 .RequireAuthorization();
 
-app.MapGet("/api/visitor/clubs/{clubId}/occupancy", async (string clubId, HttpContext context, OccupancyReader reader) =>{
+app.MapGet("/api/visitor/clubs/{clubId}/occupancy", async (string clubId, HttpContext context, OccupancyReader reader, GymDbContext db) =>{
     
     if (!context.User.IsInRole("Visitor"))
     {
@@ -155,7 +129,23 @@ app.MapGet("/api/visitor/clubs/{clubId}/occupancy", async (string clubId, HttpCo
         return Results.NotFound("Klubas nerastas.");
     }
 
-    return Results.Ok(new { clubId, count });
+    var clubCompanyId = await db.Clubs
+    .Where(club => club.ClubId == clubId)
+    .Select(club => club.CompanyId)
+    .SingleAsync();
+
+    var settings = await db.CompanySettings.FindAsync(clubCompanyId);
+
+    var crowdedAt = CompanySettings.DefaultCrowdedAt;
+
+    if (settings is not null)
+    {
+        crowdedAt = settings.CrowdedAt;
+    }
+
+    bool isCrowded = count.Value >= crowdedAt;
+
+    return Results.Ok(new { clubId, count, isCrowded });
 })
 .RequireAuthorization();
 
@@ -181,16 +171,16 @@ app.MapGet("/api/visitor/clubs/{clubId}/analytics",
 
         var history = await reader.GetHistoryAsync(clubId);
         var hours = analytics.CalculateWeeklyAverages(history, from, to);
+        var quietestHour = analytics.FindQuietestHour(hours);
 
-        WeeklyOccupancy? quietestHour = null;
-
-        foreach (var hour in hours)
+        if (quietestHour is null)
         {
-            if (quietestHour == null ||
-                hour.AveragePeople < quietestHour.AveragePeople)
+            return Results.Ok(new
             {
-                quietestHour = hour;
-            }
+                hours,
+                quietestHour,
+                message = "Nepakanka duomenų užimtumo analizei."
+            });
         }
 
         return Results.Ok(new
@@ -231,11 +221,50 @@ app.MapGet("/api/admin/clubs/{clubId}/analytics",
         var history = await reader.GetHistoryAsync(clubId);
         var average = analytics.CalculateAverage(history, from, to);
 
+        if (average is null)
+        {
+            return Results.Ok(new { average, message = "Nepakanka duomenų užimtumo analizei." });
+        }
+
         return Results.Ok(new
         {
             average
         });
 })
 .RequireAuthorization();
+
+app.MapPut("/api/admin/settings", async (UpdateCompanySettingsRequest request, HttpContext context, GymDbContext db) =>
+    {
+        if (!context.User.IsInRole("Admin"))
+        {
+            return Results.StatusCode(403);
+        }
+
+        var companyId = context.User.FindFirstValue("CompanyId");
+
+        if (string.IsNullOrWhiteSpace(companyId))
+        {
+            return Results.StatusCode(403);
+        }
+
+        if (request.CrowdedAt < 1)
+        {
+            return Results.BadRequest("Užimtumo riba turi būti bent 1.");
+        }
+
+        var settings = await db.CompanySettings.FindAsync(companyId);
+
+        if (settings is null)
+        {
+            settings = new CompanySettings { CompanyId = companyId };
+            db.CompanySettings.Add(settings);
+        }
+
+        settings.CrowdedAt = request.CrowdedAt;
+        await db.SaveChangesAsync();
+
+        return Results.NoContent();
+    })
+    .RequireAuthorization();
 
 app.Run();

@@ -17,45 +17,55 @@ public class EventProcessor
     public async Task<string> ProcessAsync(string companyId, VisitEvent visitEvent){
         using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-        var clubs = await db.Clubs.ToListAsync();
-        var service = new OccupancyService(clubs);
-
-        var clubExists = false;
-
-        foreach (var club in clubs)
+        if (visitEvent.EventId == Guid.Empty || string.IsNullOrWhiteSpace(visitEvent.VisitorId) || visitEvent.OccurredAt == default || visitEvent.CompanyId != companyId)
         {
-            if (club.ClubId == visitEvent.ClubId && club.CompanyId == companyId)
-            {
-                clubExists = true;
-                break;
-            }
+            return "Netinkami įvykio duomenys.";
         }
 
-        if (!clubExists)
+        var club = await db.Clubs.SingleOrDefaultAsync(c => c.ClubId == visitEvent.ClubId && c.CompanyId == companyId);
+
+        if (club is null)
         {
             return "Klubas nerastas arba nepriklauso šiai įmonei.";
         }
 
-        var alreadyProcessed = await db.VisitEvents.AnyAsync(visit => visit.EventId == visitEvent.EventId);
-
-        if (alreadyProcessed)
+        if (await db.VisitEvents.AnyAsync(v => v.EventId == visitEvent.EventId))
         {
             return "Šis įvykis jau yra apdorotas.";
         }
 
-        var savedEvents = await db.VisitEvents.Where(visit => visit.ClubId == visitEvent.ClubId && visit.CompanyId == companyId).ToListAsync();
+        var visitor = await db.ClubVisitors.FindAsync(club.ClubId, visitEvent.VisitorId);
 
-        service.RestoreHistory(savedEvents);
-
-        var result = service.ProcessEvent(companyId, visitEvent);
-
-        if (result == "Įvykis priimtas.")
+        if (visitEvent.Type == "Entry")
         {
-            db.VisitEvents.Add(visitEvent);
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
+            if (visitor is not null)
+                return "Lankytojas jau yra klube.";
+
+            db.ClubVisitors.Add(new ClubVisitor
+            {
+                ClubId = club.ClubId,
+                VisitorId = visitEvent.VisitorId
+            });
+
+            club.CurrentPeopleCount++;
+        }
+        else if (visitEvent.Type == "Exit")
+        {
+            if (visitor is null)
+                return "Negalima užregistruoti išėjimo: lankytojo nėra klube.";
+
+            db.ClubVisitors.Remove(visitor);
+            club.CurrentPeopleCount--;
+        }
+        else
+        {
+            return "Nežinomas įvykio tipas.";
         }
 
-        return result;
+        db.VisitEvents.Add(visitEvent);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return "Įvykis priimtas.";
     }
 }

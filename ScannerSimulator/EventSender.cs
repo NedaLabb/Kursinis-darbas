@@ -11,11 +11,11 @@ public class EventSender : IDisposable
 
     public EventSender()
     {
-        var factory = new ConnectionFactory
+       var factory = new ConnectionFactory
         {
-            HostName = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost",
-            UserName = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? "guest",
-            Password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest"
+            HostName = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? throw new InvalidOperationException("Nenustatytas RABBITMQ_HOST."),
+            UserName = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? throw new InvalidOperationException("Nenustatytas RABBITMQ_USER."),
+            Password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? throw new InvalidOperationException("Nenustatytas RABBITMQ_PASSWORD.")
         };
 
         connection = factory.CreateConnection();
@@ -32,11 +32,7 @@ public class EventSender : IDisposable
         var properties = channel.CreateBasicProperties();
         properties.Persistent = true;
 
-        channel.BasicPublish(
-            exchange: "",
-            routingKey: "visit-events",
-            basicProperties: properties,
-            body: body);
+        channel.BasicPublish(exchange: "", routingKey: "visit-events", basicProperties: properties, body: body);
     }
 
     public void Dispose()

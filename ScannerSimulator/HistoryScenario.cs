@@ -2,7 +2,7 @@ namespace ScannerSimulator;
 
 public class HistoryScenario
 {
-    public void Run(EventSender sender)
+    public void Run(EventSender sender, string companyId, string clubId)
     {
         var random = new Random(42);
         var events = new List<VisitEvent>();
@@ -17,11 +17,10 @@ public class HistoryScenario
             {
                 var visitorId = Guid.NewGuid().ToString();
                 var entryTime = start.AddDays(day).AddMinutes(random.Next(1440));
-
                 var exitTime = entryTime.AddMinutes(random.Next(30, 121));
 
-                events.Add(CreateEvent(visitorId, "Entry", entryTime));
-                events.Add(CreateEvent(visitorId, "Exit", exitTime));
+                events.Add(CreateEvent(companyId, clubId, visitorId, "Entry", entryTime));
+                events.Add(CreateEvent(companyId, clubId, visitorId, "Exit", exitTime));
             }
         }
 
@@ -30,17 +29,17 @@ public class HistoryScenario
             sender.Send(visit);
         }
 
-        Console.WriteLine($"Išsiųsta istorinių įvykių: {events.Count}");
+        Console.WriteLine($"Klubui {clubId} išsiųsta istorinių įvykių: {events.Count}");
     }
 
     private VisitEvent CreateEvent(
-        string visitorId, string type, DateTimeOffset time)
+        string companyId, string clubId, string visitorId, string type, DateTimeOffset time)
     {
         return new VisitEvent
         {
             EventId = Guid.NewGuid(),
-            CompanyId = "I001",
-            ClubId = "K001",
+            CompanyId = companyId,
+            ClubId = clubId,
             VisitorId = visitorId,
             Type = type,
             OccurredAt = time

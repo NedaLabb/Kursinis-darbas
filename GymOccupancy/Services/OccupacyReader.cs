@@ -15,18 +15,10 @@ public class OccupancyReader
 
     public async Task<int?> GetCurrentCountAsync(string clubId)
     {
-        var clubExists = await db.Clubs.AnyAsync(club => club.ClubId == clubId);
-
-        if (!clubExists)
-        {
-            return null;
-        }
-
-        var entries = await db.VisitEvents.CountAsync(visit => visit.ClubId == clubId && visit.Type == "Entry");
-
-        var exits = await db.VisitEvents.CountAsync(visit => visit.ClubId == clubId && visit.Type == "Exit");
-
-        return entries - exits;
+        return await db.Clubs
+            .Where(club => club.ClubId == clubId)
+            .Select(club => (int?)club.CurrentPeopleCount)
+            .SingleOrDefaultAsync();
     }
 
     public async Task<List<VisitEvent>> GetHistoryAsync(string clubId)

@@ -8,4 +8,6 @@ public class VisitEvent
     public string VisitorId { get; set; } = "";
     public string Type { get; set; } = "";
     public DateTimeOffset OccurredAt { get; set; }
+    public Guid? RunId { get; set; }
+    public DateTimeOffset? SentAtUtc { get; set; }
 }

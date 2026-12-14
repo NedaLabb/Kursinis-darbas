@@ -29,6 +29,7 @@ public class AutomaticSimulator
             }
 
             var visitEvent = new VisitEvent
+            
             {
                 EventId = Guid.NewGuid(),
                 CompanyId = companyId,

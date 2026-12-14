@@ -1,12 +1,14 @@
 using System.Text.Json;
 using GymOccupancy.Models;
 using RabbitMQ.Client;
+using System.Diagnostics;
 
 namespace GymOccupancy.Services;
 
 public class RabbitMqReceiver : BackgroundService
 {
     private readonly IServiceScopeFactory scopeFactory;
+    private readonly Dictionary<Guid, List<(bool Saved, double Ms)>> perfRuns = new();
 
     public RabbitMqReceiver(IServiceScopeFactory scopeFactory)
     {
@@ -16,9 +18,9 @@ public class RabbitMqReceiver : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken){
         var factory = new ConnectionFactory
         {
-            HostName = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost",
-            UserName = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? "guest",
-            Password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest"
+            HostName = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? throw new InvalidOperationException("Nenustatytas RABBITMQ_HOST."),
+            UserName = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? throw new InvalidOperationException("Nenustatytas RABBITMQ_USER."),
+            Password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? throw new InvalidOperationException("Nenustatytas RABBITMQ_PASSWORD.")
         };
 
         using var connection = factory.CreateConnection();
@@ -32,15 +34,17 @@ public class RabbitMqReceiver : BackgroundService
 
             if (message == null)
             {
-                await Task.Delay(500, stoppingToken);
+                await Task.Delay(50, stoppingToken);
                 continue;
             }
 
+            var receivedAt = Stopwatch.GetTimestamp();
+
             try
             {
-                var visitEvent = JsonSerializer.Deserialize<VisitEvent>(
-                    message.Body.ToArray());
-
+                using var payload = JsonDocument.Parse(message.Body);
+                var visitEvent = payload.RootElement.Deserialize<VisitEvent>();
+                
                 if (visitEvent == null)
                 {
                     throw new JsonException("Pranešime nėra įvykio.");
@@ -53,6 +57,48 @@ public class RabbitMqReceiver : BackgroundService
 
                 var result = await processor.ProcessAsync(
                     visitEvent.CompanyId, visitEvent);
+
+                var processingMs = Stopwatch.GetElapsedTime(receivedAt).TotalMilliseconds;
+                var completedAtUtc = DateTimeOffset.UtcNow;
+
+                if (payload.RootElement.TryGetProperty("RunId", out var runId) &&
+                    runId.ValueKind == JsonValueKind.String &&
+                    runId.TryGetGuid(out var testRun) &&
+                    payload.RootElement.TryGetProperty("SentAtUtc", out var sentAt) &&
+                    sentAt.ValueKind == JsonValueKind.String &&
+                    sentAt.TryGetDateTimeOffset(out var sentAtUtc))
+                {
+                    Console.WriteLine("PERF " + JsonSerializer.Serialize(new
+                    {
+                        RunId = testRun,
+                        visitEvent.EventId,
+                        visitEvent.ClubId,
+                        Saved = result == "Įvykis priimtas.",
+                        ProcessingMs = processingMs,
+                        EndToEndMs = (completedAtUtc - sentAtUtc).TotalMilliseconds
+                    }));
+
+                    var endToEndMs = (completedAtUtc - sentAtUtc).TotalMilliseconds;
+
+                    if (!perfRuns.ContainsKey(testRun))
+                    {
+                        perfRuns[testRun] = new List<(bool Saved, double Ms)>();
+                    }
+
+                    var run = perfRuns[testRun];
+                    run.Add((result == "Įvykis priimtas.", endToEndMs));
+
+                    if (run.Count == 1000)
+                    {
+                        var saved = run.Count(item => item.Saved);
+                        var onTime = run.Count(item => item.Saved && item.Ms <= 1000);
+                        var slowest = run.Max(item => item.Ms);
+
+                        Console.WriteLine($"PERF SUMMARY {testRun}: išsaugota {saved}/1000, per 1 s {onTime}/1000, lėčiausias {slowest:F0} ms");
+
+                        perfRuns.Remove(testRun);
+                    }
+                }
 
                 Console.WriteLine(result);
 
