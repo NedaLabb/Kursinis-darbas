@@ -29,6 +29,7 @@ builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", options =>{
 builder.Services.AddAuthorization();
 builder.Services.AddHostedService<RabbitMqReceiver>();
 builder.Services.AddScoped<OccupancyAnalytics>();
+builder.Services.AddScoped<CrowdingPolicy>();
 
 var app = builder.Build();
 
@@ -115,7 +116,7 @@ app.MapGet("/api/visitor/clubs", async (HttpContext context, GymDbContext db) =>
 })
 .RequireAuthorization();
 
-app.MapGet("/api/visitor/clubs/{clubId}/occupancy", async (string clubId, HttpContext context, OccupancyReader reader, GymDbContext db) =>{
+app.MapGet("/api/visitor/clubs/{clubId}/occupancy", async (string clubId, HttpContext context, OccupancyReader reader, GymDbContext db, CrowdingPolicy policy) =>{
     
     if (!context.User.IsInRole("Visitor"))
     {
@@ -136,14 +137,7 @@ app.MapGet("/api/visitor/clubs/{clubId}/occupancy", async (string clubId, HttpCo
 
     var settings = await db.CompanySettings.FindAsync(clubCompanyId);
 
-    var crowdedAt = CompanySettings.DefaultCrowdedAt;
-
-    if (settings is not null)
-    {
-        crowdedAt = settings.CrowdedAt;
-    }
-
-    bool isCrowded = count.Value >= crowdedAt;
+    bool isCrowded = policy.IsCrowded(count.Value, settings);
 
     return Results.Ok(new { clubId, count, isCrowded });
 })
