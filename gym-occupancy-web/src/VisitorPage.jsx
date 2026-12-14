@@ -14,7 +14,7 @@ function VisitorPage() {
   const [clubs, setClubs] = useState([])
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
-  const [count, setCount] = useState(null)
+  const [occupancy, setOccupancy] = useState(null)
   const [analysis, setAnalysis] = useState(null)
 
   useEffect(() => {loadClubs()}, [])
@@ -23,7 +23,7 @@ function VisitorPage() {
     setLoading(true)
     setMessage('')
     setClubs([])
-    setCount(null)
+    setOccupancy(null)
     setAnalysis(null)
 
     try {
@@ -66,7 +66,7 @@ function VisitorPage() {
     const data = new FormData(form)
     const clubId = data.get('club')
 
-    setCount(null)
+    setOccupancy(null)
     setMessage('')
     setLoading(true)
 
@@ -81,7 +81,7 @@ function VisitorPage() {
       }
 
       const data = await response.json()
-      setCount(data.count)
+      setOccupancy(data)
     } 
     catch {
       setMessage('Nepavyko susisiekti su serveriu.')
@@ -120,9 +120,7 @@ function VisitorPage() {
         to: to.toISOString()
       })
 
-      const response = await fetch(
-        `/api/visitor/clubs/${clubId}/analytics?${parameters}`
-      )
+      const response = await fetch(`/api/visitor/clubs/${clubId}/analytics?${parameters}`)
 
       if (!response.ok) {
         setMessage('Nepavyko gauti analizės. Patikrinkite prisijungimą ir laikotarpį.')
@@ -158,7 +156,7 @@ function VisitorPage() {
               <select
                 name="club"
                 disabled={loading}
-                onChange={() => setCount(null)}
+                onChange={() => setOccupancy(null)}
               >
                 {clubs.map(club => (
                   <option key={club.clubId} value={club.clubId}>
@@ -174,9 +172,11 @@ function VisitorPage() {
           </form>
         )}
 
-        {count !== null && (
+        {occupancy !== null && (
           <p>
-            Lankytojų skaičius dabar: <strong>{count}</strong>
+            Lankytojų skaičius dabar: <strong>{occupancy.count}</strong>
+            {' – '}
+            {occupancy.isCrowded ? 'Didelis užimtumas' : 'Mažas užimtumas'}
           </p>
         )}
 

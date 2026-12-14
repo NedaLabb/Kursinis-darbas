@@ -4,6 +4,31 @@ function AdminPage() {
   const [clubs, setClubs] = useState([])
   const [message, setMessage] = useState('')
   const [analysis, setAnalysis] = useState(null)
+  const [crowdedAt, setCrowdedAt] = useState('')
+  const [settingsMessage, setSettingsMessage] = useState('')
+
+  async function saveCompanySettings(event) {
+  event.preventDefault()
+  setSettingsMessage('')
+
+  try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ crowdedAt: Number(crowdedAt) })
+      })
+
+      if (!response.ok) {
+        setSettingsMessage('Nepavyko išsaugoti užimtumo ribos.')
+        return
+      }
+
+      setSettingsMessage('Užimtumo riba išsaugota.')
+    } 
+    catch {
+      setSettingsMessage('Nepavyko susisiekti su serveriu.')
+    }
+  }
 
   async function loadClubs() {
     setClubs([])
@@ -78,6 +103,28 @@ function AdminPage() {
   return (
     <main className="home">
       <h1>Įmonės klubų suvestinė</h1>
+
+      <section className="occupancy-card">
+        <h2>Įmonės užimtumo nustatymai</h2>
+
+        <form className="filters" onSubmit={saveCompanySettings}>
+          <label>
+            Didelis užimtumas nuo (žmonių)
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              value={crowdedAt}
+              onChange={event => setCrowdedAt(event.target.value)}
+            />
+          </label>
+
+          <button type="submit">Išsaugoti ribą</button>
+        </form>
+
+        <p role="status">{settingsMessage}</p>
+      </section>
 
       <section className="occupancy-card">
         <div className="filters">
